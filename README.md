@@ -23,7 +23,7 @@ requests never duplicate or overwrite data.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Start Next.js dev server on `http://127.0.0.1:3000` |
+| `npm run dev` | Start Next.js dev server with Turbopack on `http://127.0.0.1:3000` |
 | `npm run build` | Production build (type-checks, compiles) |
 | `npm start` | Serve the production build on `http://127.0.0.1:3000` |
 | `npm test` | Run the Vitest suite (33 tests) |
@@ -33,6 +33,11 @@ requests never duplicate or overwrite data.
 Environment variables (optional):
 
 - `DATABASE_PATH` — SQLite file path (default `data/ops-queue.db`).
+
+> **Note:** `next dev` and `next build`/`next start` share the `.next` directory. Stop the
+> dev server before running `npm run build`, and stop the production server before starting
+> the dev server — otherwise requests can fail with `Cannot find module './<chunk>.js'`.
+> Delete `.next` while no server is running if it ever gets into a mixed state.
 
 ## Features
 
@@ -120,7 +125,7 @@ npm test
 ```
 seed.json                     Source of truth for agents and requests
 src/app/                      App Router: layout, /, /dashboard, /api/*
-src/components/               Dashboard view + agent/request/stats/form components
+src/components/               Dashboard UI (agent cards, queue, add-request dialog, rules) + UI primitives
 src/lib/assignment/           Pure engine, mappers, queries, transactional service, tests
 src/lib/db/                   Drizzle schema, SQLite client with schema DDL, seeding, init CLI
 src/lib/requests/create.ts    Sequential server-side request creation
