@@ -1,178 +1,130 @@
-# Ops Queue Application
+# Ops Queue (QuickOps)
 
-## Overview
+A Next.js 15 + TypeScript ops queue dashboard backed by SQLite (better-sqlite3) and
+Drizzle ORM. Incoming requests are routed to agents using a deterministic,
+skill- and capacity-aware assignment algorithm.
 
-A functional Ops Queue application built with Next.js, TypeScript, SQLite, and Drizzle ORM that implements an assignment algorithm for routing requests to agents based on skills and capacity.
+## Quick start
 
-## Features
-
-- **Seed data**: 3 agents (A1-Anika, A2-Dev, A3-Mira) and 9 requests
-- **Assignment algorithm**: Priority sorting, skill matching, capacity-based selection, tie-breaking by lowest agent ID
-- **API routes**: GET/POST /api/requests, GET/POST /api/agents, GET/POST /api/assign, GET /api/health
-- **Dashboard**: Agent workload display, request queue, filters, create request form
-- **Database persistence**: Idempotent seeding across restarts
-- **Test coverage**: Vitest tests for assignment logic
-- **Responsive design**: Works on desktop and mobile
-
-## Completed
-
-- Database schema (agents, requests tables with proper columns and constraints)
-- Idempotent database initialization (seeds only if tables empty)
-- Assignment algorithm implementation (priority sorting, skill matching, capacity tracking, tie-breaking)
-- API route handlers (agents, requests, assign, health)
-- Core types and seed data structures
-- UI components (card, button, badge, progress, input, select)
-- Database client CRUD operations
-- All 12 Vitest tests pass for assignment logic
-
-## Active
-
-- TypeScript type checking (dashboard page JSX structure fixed)
-- Vitest test suite (12/12 engine tests pass)
-- Production build configuration
-
-## Blocked
-
-- Next.js production build configuration (Vite/Next.js integration issue)
-- Module resolution with `@/` path aliases
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/agents` | Get all agents with workload info |
-| POST | `/api/agents` | Create a new agent |
-| GET | `/api/requests` | Get all requests with optional filtering |
-| POST | `/api/requests` | Create a new request |
-| POST | `/api/assign` | Run the assignment algorithm |
-| GET | `/api/health` | Health check endpoint |
-
-## Assignment Algorithm
-
-The algorithm follows these rules:
-
-1. **Process unassigned requests only**; existing assignments unchanged
-2. **Sort by**: Priority ascending (1 highest), CreatedAt ascending, ID ascending
-3. **Eligible agents**: Have required skill AND sufficient remaining capacity
-4. **Choose eligible agent** with highest remaining capacity after assignment; tie-break: lowest agent ID
-5. **Unassigned reasons**: `no_matching_skill` \| `no_capacity`
-
-### Algorithm Logic
-
-- Requests are sorted by priority (1 = highest), then by creation date (oldest first), then by request ID (alphabetical)
-- For each unassigned request, eligible agents are those who:
-  - Have the required skill in their skill set
-  - Have remaining capacity >= request's effort points
-- The selected agent has the highest remaining capacity AFTER the assignment
-- If multiple agents have the same remaining capacity after assignment, the agent with the lowest ID wins
-- If no agent has the required skill → unassigned with reason `no_matching_skill`
-- If agents have the skill but not enough capacity → unassigned with reason `no_capacity`
-
-### Seed Data
-
-**Agents**:
-- A1-Anika: skills [api, ui], capacity 4
-- A2-Dev: skills [api, data], capacity 5
-- A3-Mira: skills [ui, data], capacity 3
-
-**Requests** (all start unassigned):
-- R101: Production API timeout | priority 1 | api | 3 effort points
-- R102: Dashboard layout broken | priority 2 | ui | 2 effort points
-- R103: Daily export failing | priority 1 | data | 2 effort points
-- R104: Add API filter | priority 3 | api | 1 effort point
-- R105: Security review request | priority 1 | security | 1 effort point
-- R106: API retry handling | priority 2 | api | 3 effort points
-- R107: Mobile navigation issue | priority 2 | ui | 2 effort points
-- R108: Data cleanup | priority 2 | data | 3 effort points
-- R109: Export field mapping | priority 3 | data | 1 effort point
-
-### Expected Assignment Results
-
-After running the assignment algorithm:
-
-**Assigned requests**:
-- R101 → A2 (api skill, capacity after: 2)
-- R103 → A3 (data skill, capacity after: 1)
-- R102 → A1 (ui skill, capacity after: 2)
-- R107 → A1 (ui skill, capacity after: 0)
-- R104 → A2 (api skill, capacity after: 1)
-- R109 → A2 (data skill, capacity after: 0)
-
-**Unassigned requests**:
-- R105: no_matching_skill (no agent has 'security' skill)
-- R106: no_capacity (all agents with api skill have insufficient remaining capacity)
-- R108: no_capacity (all agents with data skill have insufficient remaining capacity)
-
-**Agent workloads**:
-- A1-Anika: used 4/4 capacity
-- A2-Dev: used 5/5 capacity
-- A3-Mira: used 2/3 capacity (1 remaining)
-
-## Testing
-
-All assignment logic is covered by Vitest tests in `src/lib/assignment/engine.test.ts`:
-
-- 12 tests passing, covering:
-  - no_matching_skill handling
-  - no_capacity handling
-  - Agent selection with highest remaining capacity
-  - Tie-breaking by lowest agent ID
-  - Request sorting by priority, createdAt, and ID
-  - Idempotency (rerunning without new requests)
-  - Capacity clamping and negative capacity prevention
-  - Full seed data match
-
-Run tests with: `npx vitest run`
-
-## Development
-
-### Prerequisites
-
-- Node.js 18+
-- npm or yarn
-
-### Installation
+Requirements: Node.js 18.18+ (tested on Node 24), npm.
 
 ```bash
 npm install
-```
-
-### Running the development server
-
-```bash
 npm run dev
 ```
 
-The application will be available at `http://localhost:3000`.
+Open <http://127.0.0.1:3000> (the dashboard is also served at `/dashboard`).
 
-### Running tests
+On the first request the server creates `data/ops-queue.db`, applies the schema
+and seeds it from `seed.json`. Seeding is idempotent: restarts and repeated
+requests never duplicate or overwrite data.
+
+### Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start Next.js dev server on `http://127.0.0.1:3000` |
+| `npm run build` | Production build (type-checks, compiles) |
+| `npm start` | Serve the production build on `http://127.0.0.1:3000` |
+| `npm test` | Run the Vitest suite (33 tests) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run db:init` | Create the SQLite file, apply schema, seed once |
+
+Environment variables (optional):
+
+- `DATABASE_PATH` — SQLite file path (default `data/ops-queue.db`).
+
+## Features
+
+- **Seed data from `seed.json`**: 3 agents and 9 requests; every request starts unassigned.
+- **Assignment engine**: priority/createdAt/id ordering, skill + remaining capacity eligibility,
+  capacity balancing with lowest-id tie-break, `no_matching_skill` / `no_capacity` reasons.
+- **Idempotent runs**: only unassigned rows are written; existing assignments never move and
+  reruns without new requests are no-ops. Each run executes in a single SQLite transaction.
+- **Persistence**: workload is derived from assigned requests, so it survives restarts.
+- **Dashboard**: live stats, agent workload bars, filterable/searchable queue, new-request form,
+  mobile card layout and desktop table.
+- **API**: agents, requests, assignment and health endpoints with consistent validation errors.
+
+## API
+
+Successful responses are `{ "ok": true, ... }`. Failures are
+`{ "ok": false, "error": { "code", "message", "fieldErrors?": { field: message } } }`.
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET | `/api/health` | Status, database type and row counts |
+| GET | `/api/agents` | Agents ordered by id with `usedCapacity` / `remainingCapacity` |
+| POST | `/api/agents` | Create an agent (`name`, `skills[]`, `capacity`, optional `id`) |
+| GET | `/api/requests` | Requests in queue order with assigned agent names/reasons |
+| POST | `/api/requests` | Create an unassigned request (`title`, `priority` 1-3, `skill`, `effortPoints` 1-5) |
+| POST | `/api/assign` | Run the assignment algorithm and return the summary |
+
+Example:
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/assign
+curl -X POST http://127.0.0.1:3000/api/requests \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Checkout webhook timeout","priority":1,"skill":"ui","effortPoints":1}'
+```
+
+## Assignment algorithm
+
+`src/lib/assignment/engine.ts` is pure (no DB/framework imports) and implements:
+
+1. Process unassigned requests only; existing assignments are immutable.
+2. Order requests by `priority` ascending (1 is highest), then `createdAt` ascending,
+   then `id` ascending.
+3. An agent is eligible when it has the required skill **and**
+   `remainingCapacity >= effortPoints`.
+4. Pick the eligible agent with the highest remaining capacity **after** the assignment;
+   ties go to the lowest agent id.
+5. If none is eligible: `no_matching_skill` when no agent has the skill at all,
+   otherwise `no_capacity`.
+6. Capacity is shared across the run and clamped at zero.
+
+### Seed result
+
+Agents: A1 Anika (`api, ui`, 4), A2 Dev (`api, data`, 5), A3 Mira (`ui, data`, 3).
+
+After one run on the seed data:
+
+| Request | Result |
+| --- | --- |
+| R101 (P1, api, 3) | A2 Dev (2 left) |
+| R103 (P1, data, 2) | A3 Mira (1 left) |
+| R102 (P2, ui, 2) | A1 Anika (2 left) |
+| R107 (P2, ui, 2) | A1 Anika (0 left) |
+| R104 (P3, api, 1) | A2 Dev (1 left) |
+| R109 (P3, data, 1) | A2 Dev (0 left) |
+| R105 (P1, security, 1) | unassigned — `no_matching_skill` |
+| R106 (P2, api, 3) | unassigned — `no_capacity` |
+| R108 (P2, data, 3) | unassigned — `no_capacity` |
+
+Final workload: A1 4/4, A2 5/5, A3 2/3. Running assignment again assigns 0 requests.
+
+## Tests
 
 ```bash
 npm test
-# or
-npx vitest run
 ```
 
-### Type checking
+- `src/lib/assignment/engine.test.ts` — pure algorithm (12 tests)
+- `src/lib/assignment/service.test.ts` — SQLite integration: seeding, transactions/rollback,
+  idempotency, new-request flow, schema constraints, sequential ids (9 tests)
+- `src/lib/validation.test.ts` — request input + seed validation (12 tests)
 
-```bash
-npx tsc --noEmit
+## Project layout
+
 ```
-
-## Screenshots
-
-### Dashboard View
-
-![Dashboard](src/app/dashboard/page.tsx)
-
-### Assignment in Progress
-
-The assignment algorithm routes requests to agents based on skills and remaining capacity, following the priority-based sorting rules described above.
-
-## Roadmap
-
-- Fix Next.js production build configuration
-- Add authentication/authorization
-- Implement agent management CRUD operations
-- Add request filtering and search
-- Add rate limiting and API validation"# QuickOps-Queue" 
+seed.json                     Source of truth for agents and requests
+src/app/                      App Router: layout, /, /dashboard, /api/*
+src/components/               Dashboard view + agent/request/stats/form components
+src/lib/assignment/           Pure engine, mappers, queries, transactional service, tests
+src/lib/db/                   Drizzle schema, SQLite client with schema DDL, seeding, init CLI
+src/lib/requests/create.ts    Sequential server-side request creation
+src/lib/validation.ts         Zod schemas and field-error helper
+src/lib/seed.ts               File loader for seed.json
+src/api, src/db               Thin re-exports kept for compatibility
+```
