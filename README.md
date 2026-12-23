@@ -39,6 +39,24 @@ Environment variables (optional):
 > the dev server — otherwise requests can fail with `Cannot find module './<chunk>.js'`.
 > Delete `.next` while no server is running if it ever gets into a mixed state.
 
+## Deploying on Vercel
+
+Vercel's serverless functions run on a **read-only filesystem** except for the OS temp
+directory. The default `data/ops-queue.db` path therefore fails with
+`EROFS: read-only file system, mkdir '/var/task/data'`. To handle this:
+
+- When `VERCEL` is set, the database path automatically resolves to
+  `os.tmpdir()/ops-queue.db` (`/tmp/ops-queue.db` on Vercel).
+- `seed.json` is imported as a bundled module, so it is always present in the function
+  even if file tracing misses it.
+- `DATABASE_PATH` still overrides both when you have a writable path.
+
+**Persistence caveat:** `/tmp` on Vercel is ephemeral and per-instance. Data (assignments,
+new requests) lives only as long as that warm function instance — cold starts reseed the
+queue and separate instances do not share state. For durable production data, deploy the
+app on a host with a persistent disk (Railway, Render, Fly.io, a VPS) with `DATABASE_PATH`
+set, or replace SQLite with a hosted database (Turso/libSQL, Neon Postgres, Supabase, etc.).
+
 ## Features
 
 - **Seed data from `seed.json`**: 3 agents and 9 requests; every request starts unassigned.
